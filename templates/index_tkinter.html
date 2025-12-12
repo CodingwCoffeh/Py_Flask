@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GIS Buffer Analysis</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen p-8">
+  <div class="max-w-7xl mx-auto">
+    <div class="bg-white rounded-xl shadow-lg p-8 mb-6">
+      <h1 class="text-3xl font-bold mb-2 text-gray-800">🗺️ GIS Buffer Analysis Tool</h1>
+      <p class="text-gray-600 mb-6">Desktop + Web Hybrid Interface</p>
+      
+      <!-- Mode Selection -->
+      <div class="mb-6 bg-gray-50 p-4 rounded-lg">
+        <label class="block text-sm font-medium text-gray-700 mb-3">Select File Format:</label>
+        <div class="grid grid-cols-3 gap-3">
+          <button type="button" id="modeShapefile" data-mode="shapefile"
+                  class="mode-btn py-3 px-4 rounded-lg font-semibold transition-all border-2 bg-indigo-600 text-white border-indigo-600">
+            📁 Shapefile
+          </button>
+          <button type="button" id="modeKml" data-mode="kml"
+                  class="mode-btn py-3 px-4 rounded-lg font-semibold transition-all border-2 border-gray-300 text-gray-700">
+            🗺️ KML
+          </button>
+          <button type="button" id="modeGeopackage" data-mode="geopackage"
+                  class="mode-btn py-3 px-4 rounded-lg font-semibold transition-all border-2 border-gray-300 text-gray-700">
+            📦 GeoPackage
+          </button>
+          
+        </div>
+      </div>
+
+      <form id="analysisForm" class="space-y-6">
+        <!-- Shapefile/KML Mode -->
+        <div id="fileMode">
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Line Layer <span class="text-red-500">*</span> <span id="lineFormatHint" class="text-xs text-gray-500">(Shapefile .shp)</span>
+            </label>
+            <div class="flex gap-2">
+              <input type="text" id="lineLayerPath" readonly
+                     placeholder="Click Browse..."
+                     class="flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-gray-50">
+              <button type="button" id="browseLineBtn"
+                      class="px-6 py-2 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700">
+                Browse
+              </button>
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Point Layer <span class="text-red-500">*</span> <span id="pointFormatHint" class="text-xs text-gray-500">(Shapefile .shp)</span>
+            </label>
+            <div class="flex gap-2">
+              <input type="text" id="pointLayerPath" readonly
+                     placeholder="Click Browse..."
+                     class="flex-1 px-4 py-2 border border-gray-300 rounded-lg bg-gray-50">
+              <button type="button" id="browsePointBtn"
+                      class="px-6 py-2 bg-indigo-600 text-white rounded-lg font-semibold hover:bg-indigo-700">
+                Browse
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- GeoPackage Mode -->
+        <div id="gpkgMode" class="hidden">
+          <div class="mb-4">
+            <label class="block text-sm font-medium text-gray-700 mb-2">
+              Upload GeoPackage <span class="text-red-500">*</span>
+            </label>
+            <input type="file" id="gpkgFile" accept=".gpkg"
+                   class="w-full border border-gray-300 rounded-lg p-2 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:text-indigo-700">
+            <button type="button" id="listLayersBtn" class="mt-2 text-sm text-indigo-600 hover:text-indigo-800 font-medium">
+              📋 List available layers
+            </button>
+          </div>
+
+          <div id="layersList" class="mb-4 hidden bg-blue-50 border border-blue-200 rounded-lg p-4">
+            <p class="text-sm font-medium text-blue-800 mb-2">Available layers:</p>
+            <ul id="layersUl" class="text-sm text-blue-700 list-disc list-inside"></ul>
+          </div>
+
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Line Layer Name <span class="text-red-500">*</span></label>
+              <input type="text" id="lineLayerName" placeholder="e.g., roads"
+                     class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            </div>
+            <div>
+              <label class="block text-sm font-medium text-gray-700 mb-2">Point Layer Name <span class="text-red-500">*</span></label>
+              <input type="text" id="pointLayerName" placeholder="e.g., accidents"
+                     class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+            </div>
+          </div>
+        </div>
+
+        <!-- Classification Column -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-2">Classification Column Name</label>
+          <div class="flex gap-2">
+            <input type="text" id="tierColumn" value="severity" placeholder="e.g., severity, injury"
+                   class="flex-1 px-4 py-2 border border-gray-300 rounded-lg">
+            <button type="button" id="showColumnsBtn"
+                    class="px-6 py-2 bg-gray-100 border border-gray-300 rounded-lg font-semibold hover:bg-gray-200">
+              Show Columns
+            </button>
+          </div>
+        </div>
+
+        <div id="columnsList" class="hidden bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <p class="text-sm font-medium text-blue-800 mb-2">Available columns:</p>
+          <div id="columnsDisplay" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- Buffer Size -->
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-2">Buffer Size (meters) <span class="text-red-500">*</span></label>
+          <input type="number" id="bufferSize" value="30" min="0.01" step="any" required
+                 class="w-full px-4 py-2 border border-gray-300 rounded-lg">
+        </div>
+
+        <button type="submit" id="submitBtn"
+                class="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold hover:bg-indigo-700 flex items-center justify-center">
+          <span id="btnText">🚀 Run Analysis</span>
+          <span id="btnSpinner" class="hidden">Processing...</span>
+        </button>
+      </form>
+
+      <div id="error" class="mt-6 hidden bg-red-50 border border-red-200 rounded-lg p-4">
+        <p id="errorText" class="text-red-700"></p>
+      </div>
+    </div>
+
+    <!-- Results -->
+    <div id="results" class="hidden space-y-6">
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <div class="flex justify-between items-center mb-4">
+          <div>
+            <h3 class="text-green-800 font-semibold text-lg">✅ Analysis Complete!</h3>
+            <p id="crsInfo" class="text-gray-600 text-sm"></p>
+          </div>
+          <div class="flex gap-2">
+            <button id="downloadCsvBtn"
+                    class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700">
+              📥 CSV
+            </button>
+            <button id="downloadGpkgBtn"
+                    class="bg-green-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-700">
+              📦 GeoPackage
+            </button>
+            <button id="downloadPdfBtn" class="bg-red-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-red-700">
+                PDF Report
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4" id="summaryStats"></div>
+      </div>
+
+      <!-- Map -->
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <h3 class="text-lg font-semibold mb-4">🗺️ Map View</h3>
+        <div id="map" style="height: 500px; border-radius: 8px;"></div>
+      </div>
+
+      <!-- Severity Distribution -->
+      <div id="tierBreakdown" class="bg-white rounded-xl shadow-lg p-6 hidden">
+        <h3 class="text-lg font-semibold mb-4">📊 Severity Distribution</h3>
+        <div id="tierBars" class="space-y-3"></div>
+      </div>
+
+<!-- Results Table with Infinite Scroll -->
+      <div class="bg-white rounded-xl shadow-lg p-6">
+        <h3 class="text-lg font-semibold mb-4">📋 Results by Line Feature (Sorted by Points)</h3>
+        <div class="overflow-x-auto" style="max-height: 600px; overflow-y: auto;" id="tableContainer">
+          <table class="w-full text-sm">
+            <thead class="sticky top-0 bg-white z-10 shadow">
+              <tr class="border-b-2 border-gray-300">
+                <th class="text-left py-3 px-3 bg-gray-50">ID</th>
+                <th class="text-left py-3 px-3 bg-gray-50">Name</th>
+                <th class="text-center py-3 px-3 bg-gray-50">Points</th>
+                <th class="text-left py-3 px-3 bg-gray-50">Severity Breakdown</th>
+              </tr>
+            </thead>
+            <tbody id="resultsTable"></tbody>
+          </table>
+          <div id="loadingMore" class="text-center py-4 hidden">
+            <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentMode = 'shapefile';
+    let allResults = [];
+    let displayedCount = 0;
+    const ITEMS_PER_LOAD = 10;
+    let map = null;
+    let isLoadingMore = false;
+    let currentAnalysisParams = null;
+
+    // Mode switching
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentMode = btn.dataset.mode;
+        
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.classList.remove('bg-indigo-600', 'text-white', 'border-indigo-600');
+          b.classList.add('border-gray-300', 'text-gray-700');
+        });
+        btn.classList.add('bg-indigo-600', 'text-white', 'border-indigo-600');
+        btn.classList.remove('border-gray-300', 'text-gray-700');
+        
+        if (currentMode === 'geopackage') {
+          document.getElementById('fileMode').classList.add('hidden');
+          document.getElementById('gpkgMode').classList.remove('hidden');
+        } else {
+          document.getElementById('fileMode').classList.remove('hidden');
+          document.getElementById('gpkgMode').classList.add('hidden');
+          
+          const formatText = currentMode === 'shapefile' ? '.shp' : '.kml';
+          document.getElementById('lineFormatHint').textContent = `(${currentMode.toUpperCase()} ${formatText})`;
+          document.getElementById('pointFormatHint').textContent = `(${currentMode.toUpperCase()} ${formatText})`;
+        }
+        
+        document.getElementById('lineLayerPath').value = '';
+        document.getElementById('pointLayerPath').value = '';
+      });
+    });
+
+    // Browse buttons
+    document.getElementById('browseLineBtn').addEventListener('click', async () => {
+      const res = await fetch('/browse-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layer_type: 'line', mode: currentMode })
+      });
+      const data = await res.json();
+      if (data.error) alert('Error: ' + data.error);
+      else document.getElementById('lineLayerPath').value = data.filename;
+    });
+
+    document.getElementById('browsePointBtn').addEventListener('click', async () => {
+      const res = await fetch('/browse-file', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layer_type: 'point', mode: currentMode })
+      });
+      const data = await res.json();
+      if (data.error) alert('Error: ' + data.error);
+      else document.getElementById('pointLayerPath').value = data.filename;
+    });
+
+    // Upload GPKG
+    document.getElementById('gpkgFile').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      
+      const formData = new FormData();
+      formData.append('gpkg_file', file);
+      
+      const res = await fetch('/upload-gpkg', { method: 'POST', body: formData });
+      const data = await res.json();
+      if (data.error) alert('Error: ' + data.error);
+    });
+
+    // List layers
+    document.getElementById('listLayersBtn').addEventListener('click', async () => {
+      const res = await fetch('/list-layers', { method: 'POST' });
+      const data = await res.json();
+      
+      if (data.error) {
+        alert('Error: ' + data.error);
+        return;
+      }
+      
+      const layersUl = document.getElementById('layersUl');
+      layersUl.innerHTML = '';
+      data.layers.forEach(layer => {
+        const li = document.createElement('li');
+        li.textContent = layer;
+        layersUl.appendChild(li);
+      });
+      
+      document.getElementById('layersList').classList.remove('hidden');
+    });
+
+    // Show columns
+    document.getElementById('showColumnsBtn').addEventListener('click', async () => {
+      const payload = { mode: currentMode };
+      
+      if (currentMode === 'geopackage') {
+        payload.layer_name = document.getElementById('pointLayerName').value;
+      }
+      
+      const res = await fetch('/get-columns', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      
+      if (data.error) {
+        alert('Error: ' + data.error);
+        return;
+      }
+      
+      const columnsDisplay = document.getElementById('columnsDisplay');
+      columnsDisplay.innerHTML = data.columns.map(col => 
+        `<span class="bg-white px-3 py-1 rounded-lg border text-sm">${col}</span>`
+      ).join('');
+      
+      document.getElementById('columnsList').classList.remove('hidden');
+    });
+
+    // Run analysis
+    document.getElementById('analysisForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      
+      const payload = {
+        buffer_size: document.getElementById('bufferSize').value,
+        tier_column: document.getElementById('tierColumn').value,
+        mode: currentMode
+      };
+      
+      if (currentMode === 'geopackage') {
+        payload.line_layer_name = document.getElementById('lineLayerName').value;
+        payload.point_layer_name = document.getElementById('pointLayerName').value;
+      }
+      
+      // Store params for downloads
+      currentAnalysisParams = payload;
+      
+      document.getElementById('results').classList.add('hidden');
+      document.getElementById('error').classList.add('hidden');
+      document.getElementById('btnText').classList.add('hidden');
+      document.getElementById('btnSpinner').classList.remove('hidden');
+      document.getElementById('submitBtn').disabled = true;
+
+      try {
+        const res = await fetch('/process', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Processing failed');
+        
+        displayResults(data);
+      } catch (err) {
+        document.getElementById('errorText').textContent = err.message;
+        document.getElementById('error').classList.remove('hidden');
+      } finally {
+        document.getElementById('btnText').classList.remove('hidden');
+        document.getElementById('btnSpinner').classList.add('hidden');
+        document.getElementById('submitBtn').disabled = false;
+      }
+    });
+
+    function displayResults(data) {
+      document.getElementById('results').classList.remove('hidden');
+      
+      // CRS Info
+      let crsText = `Line: ${data.line_crs} | Point: ${data.point_crs}`;
+      if (data.was_reprojected) crsText += ` | 🔄 ${data.buffer_crs}`;
+      document.getElementById('crsInfo').innerHTML = crsText;
+
+      // Summary
+      document.getElementById('summaryStats').innerHTML = `
+        <div class="bg-gray-50 p-4 rounded"><p class="text-sm text-gray-600">Points in Buffer</p><p class="text-2xl font-bold text-indigo-600">${data.total_points_in_buffer}</p></div>
+        <div class="bg-gray-50 p-4 rounded"><p class="text-sm text-gray-600">Buffer Size</p><p class="text-2xl font-bold text-indigo-600">${data.buffer_size}m</p></div>
+        <div class="bg-gray-50 p-4 rounded"><p class="text-sm text-gray-600">Line Features</p><p class="text-2xl font-bold text-indigo-600">${data.line_count}</p></div>
+        <div class="bg-gray-50 p-4 rounded"><p class="text-sm text-gray-600">Total Points</p><p class="text-2xl font-bold text-indigo-600">${data.total_points}</p></div>
+      `;
+
+      // Initialize map
+      initMap(data.map_data);
+
+      // Tier breakdown
+      if (data.overall_tier_counts && Object.keys(data.overall_tier_counts).length > 0) {
+        document.getElementById('tierBreakdown').classList.remove('hidden');
+        const tierBars = document.getElementById('tierBars');
+        tierBars.innerHTML = '';
+        
+        const colors = {
+          'Fatal': 'bg-red-600', 'Grievous': 'bg-orange-600',
+          'Minor-Hospitalized': 'bg-yellow-500', 'Minor-Not Hospitalized': 'bg-green-500',
+          'No Injury': 'bg-blue-500'
+        };
+        
+        const maxCount = Math.max(...Object.values(data.overall_tier_counts));
+        const severityOrder = ['Fatal', 'Grievous', 'Minor-Hospitalized', 'Minor-Not Hospitalized', 'No Injury'];
+        
+        Object.entries(data.overall_tier_counts).sort((a, b) => 
+          severityOrder.indexOf(a[0]) - severityOrder.indexOf(b[0])
+        ).forEach(([tier, count]) => {
+          const percentage = (count / data.total_points_in_buffer * 100).toFixed(1);
+          const barWidth = (count / maxCount * 100).toFixed(1);
+          const colorClass = colors[tier] || 'bg-indigo-600';
+          
+          tierBars.innerHTML += `<div class="flex items-center gap-3"><div class="w-48 text-sm font-medium">${tier}</div><div class="flex-1 bg-gray-200 rounded-full h-8"><div class="${colorClass} h-8 rounded-full flex items-center justify-between px-3 text-white text-sm font-semibold" style="width: ${barWidth}%"><span>${count}</span><span>${percentage}%</span></div></div></div>`;
+        });
+      }
+
+      // Setup infinite scroll
+      allResults = data.results_by_line;
+      displayedCount = 0;
+      isLoadingMore = false;
+      document.getElementById('resultsTable').innerHTML = '';
+      loadMoreResults();
+      
+      // Infinite scroll listener with proper debouncing
+        // Replace the old onscroll with this robust version
+        const tableContainer = document.getElementById('tableContainer');
+        let scrollTimeout;
+
+        tableContainer.onscroll = function() {
+        if (scrollTimeout) clearTimeout(scrollTimeout);
+
+        scrollTimeout = setTimeout(() => {
+            const { scrollTop, scrollHeight, clientHeight } = tableContainer;
+            const atBottom = scrollTop + clientHeight >= scrollHeight - 50;
+
+            if (atBottom && !isLoadingMore && displayedCount < allResults.length) {
+            loadMoreResults();
+            }
+        }, 100); // Debounce
+        };
+
+      // Downloads
+      document.getElementById('downloadCsvBtn').onclick = () => {
+        window.location.href = `/download/${data.csv_download}`;
+      };
+      
+      document.getElementById('downloadGpkgBtn').onclick = async () => {
+        try {
+          const res = await fetch('/download-gpkg', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(currentAnalysisParams)
+          });
+          
+          if (!res.ok) {
+            const error = await res.json();
+            alert('Error: ' + (error.error || 'Download failed'));
+            return;
+          }
+          
+          const blob = await res.blob();
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'buffer_analysis.gpkg';
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+        } catch (err) {
+          alert('Error downloading GeoPackage: ' + err.message);
+        }
+      };
+
+        document.getElementById('downloadPdfBtn').onclick = async () => {
+        try {
+            const reportPayload = {
+            ...currentAnalysisParams,
+            line_layer: currentMode === 'geopackage' 
+                ? document.getElementById('lineLayerName').value 
+                : document.getElementById('lineLayerPath').value || 'Selected Line Layer',
+            point_layer: currentMode === 'geopackage'
+                ? document.getElementById('pointLayerName').value 
+                : document.getElementById('pointLayerPath').value || 'Selected Point Layer',
+            points_in_buffer: data.total_points_in_buffer,
+            buffer_size: data.buffer_size,
+            line_features: data.line_count,
+            total_points: data.total_points,
+            tier_counts: data.overall_tier_counts,
+            line_crs: data.line_crs,
+            point_crs: data.point_crs,
+            was_reprojected: data.was_reprojected,
+            buffer_crs: data.buffer_crs
+            };
+
+            const res = await fetch('/download-report', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(reportPayload)
+            });
+
+            if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.error || 'PDF generation failed');
+            }
+
+            const blob = await res.blob();
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `buffer_analysis_report_${new Date().toISOString().slice(0,10)}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            window.URL.revokeObjectURL(url);
+            document.body.removeChild(a);
+        } catch (err) {
+            alert('PDF Download Failed: ' + err.message);
+        }
+        };
+        loadMoreResults();
+    }
+
+    function loadMoreResults() {
+        if (displayedCount >= allResults.length || isLoadingMore) return;
+        
+        isLoadingMore = true;
+        document.getElementById('loadingMore').classList.remove('hidden');
+
+        const resultsTable = document.getElementById('resultsTable');
+        const end = Math.min(displayedCount + ITEMS_PER_LOAD, allResults.length);
+        
+        for (let i = displayedCount; i < end; i++) {
+            const line = allResults[i];
+            let tierInfo = '-';
+            if (line.tier_counts) {
+            tierInfo = Object.entries(line.tier_counts)
+                .map(([t, c]) => `${t}: ${c}`)
+                .join(', ');
+            }
+            resultsTable.innerHTML += `
+            <tr class="border-b hover:bg-gray-50">
+                <td class="py-2 px-3">${line.line_id}</td>
+                <td class="py-2 px-3 font-medium">${escapeHtml(line.line_name)}</td>
+                <td class="text-center py-2 px-3 font-semibold text-indigo-600">${line.total_points}</td>
+                <td class="py-2 px-3 text-sm">${tierInfo}</td>
+            </tr>`;
+        }
+        
+        displayedCount = end;
+        document.getElementById('loadingMore').classList.add('hidden');
+        isLoadingMore = false;
+        }
+
+// Optional: prevent XSS in names
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text;
+  return div.innerHTML;
+}
+    
+    function initMap(mapData) {
+      if (map) map.remove();
+      
+      map = L.map('map').setView([0, 0], 2);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap contributors'
+      }).addTo(map);
+      
+      const layers = L.layerGroup().addTo(map);
+      
+      // Add buffer
+      const buffer = L.geoJSON(JSON.parse(mapData.buffer), {
+        style: { color: '#6366f1', weight: 2, fillOpacity: 0.1 }
+      }).addTo(layers);
+      
+      // Add lines
+      L.geoJSON(JSON.parse(mapData.lines), {
+        style: { color: '#ef4444', weight: 3 }
+      }).addTo(layers);
+      
+      // Add all points (gray)
+      L.geoJSON(JSON.parse(mapData.all_points), {
+        pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+          radius: 4, fillColor: '#9ca3af', color: '#fff', weight: 1, fillOpacity: 0.6
+        })
+      }).addTo(layers);
+      
+      // Add points in buffer (green)
+      L.geoJSON(JSON.parse(mapData.points_in_buffer), {
+        pointToLayer: (f, latlng) => L.circleMarker(latlng, {
+          radius: 5, fillColor: '#10b981', color: '#fff', weight: 1, fillOpacity: 0.8
+        })
+      }).addTo(layers);
+      
+      map.fitBounds(buffer.getBounds());
+    }
+  </script>
+</body>
+</html>
