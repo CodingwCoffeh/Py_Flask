@@ -768,9 +768,10 @@ def open_browser():
 #     print("=" * 60)
     
 #     app.run(debug=False, port=5000)
-if _name_ == '__main__':
+if __name__ == "__main__":
     app.run(host='0.0.0.0', port=5000)
 # if __name__ == "__main__":
 #     port = int(os.environ.get("PORT", 5000))  # Railway sets $PORT automatically
 
 #     app.run(host="0.0.0.0", port=port, debug=False)
+
