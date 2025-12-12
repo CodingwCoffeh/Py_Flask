@@ -756,18 +756,21 @@ def open_browser():
     time.sleep(1.5)
     webbrowser.open('http://127.0.0.1:5000')
 
-if __name__ == '__main__':
-    threading.Thread(target=open_browser, daemon=True).start()
+# if __name__ == '__main__':
+#     threading.Thread(target=open_browser, daemon=True).start()
     
-    print("=" * 60)
-    print("GIS Buffer Analysis Tool")
-    print("=" * 60)
-    print("Server starting at: http://127.0.0.1:5000")
-    print("Browser will open automatically...")
-    print("Press Ctrl+C to stop the server")
-    print("=" * 60)
+#     print("=" * 60)
+#     print("GIS Buffer Analysis Tool")
+#     print("=" * 60)
+#     print("Server starting at: http://127.0.0.1:5000")
+#     print("Browser will open automatically...")
+#     print("Press Ctrl+C to stop the server")
+#     print("=" * 60)
     
-    app.run(debug=False, port=5000)
+#     app.run(debug=False, port=5000)
+if _name_ == '__main__':
+    app.run(host='0.0.0.0', port=5000)
 # if __name__ == "__main__":
 #     port = int(os.environ.get("PORT", 5000))  # Railway sets $PORT automatically
+
 #     app.run(host="0.0.0.0", port=port, debug=False)
